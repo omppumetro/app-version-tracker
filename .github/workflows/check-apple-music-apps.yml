@@ -1,0 +1,38 @@
+name: Track Apple Logic Pro App Store Versions
+
+on:
+  schedule:
+    # Runs every 6 hours (00:00, 06:00, 12:00, 18:00 UTC)
+    - cron: '0 */6 * * *'
+  # Allows you to run the check manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch latest App Store metadata
+        run: |
+          BUNDLE_IDS="com.apple.logic10"
+          curl -s "https://itunes.apple.com/lookup?bundleId={BUNDLE_ID}&country=fi" \
+
+            | jq '[.results[] | {trackName, bundleId, version, minimumOsVersion, currentVersionReleaseDate, releaseNotes}] | sort_by(.bundleId)' > versions.json
+
+      - name: Commit and push if versions changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add versions.json
+          if ! git diff --staged --quiet; then
+            CHANGED=$(git diff --staged versions.json | grep '+"version":' | tr -d ' ",' | paste -sd ", " -)
+            git commit -m "Update detected (${CHANGED:-new metadata})"
+            git push
+          else
+            echo "No version changes detected."
+          fi
